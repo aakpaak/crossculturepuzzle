@@ -1,0 +1,33 @@
+{
+  "week": 1,
+  "illustrationSrc": "illustrationSrc.png",
+  "edition": "Edition I",
+  "culture": "South India",
+  "blurb": "This week's puzzle explores South India — spanning Tamil Nadu, Kerala, Karnataka, Andhra Pradesh, and Telangana. You might encounter classical dance, ancient languages, beloved films, and textile traditions that have travelled far beyond the subcontinent.",
+  "grid": [
+    ["#", "#", "#", "#", "T", "#", "P", "#", "#"],
+    ["#", "G", "#", "#", "A", "V", "I", "A", "L"],
+    ["K", "O", "L", "A", "M", "#", "#", "#", "#"],
+    ["#", "A", "#", "#", "I", "K", "A", "T", "#"],
+    ["#", "N", "#", "#", "L", "#", "#", "#", "#"]
+  ],
+  "numbers": [
+    [0, 0, 0, 0, 1, 0, 2, 0, 0],
+    [0, 6, 0, 0, 3, 0, 0, 0, 0],
+    [4, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 5, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  ],
+  "clues": {
+    "across": [
+      { "num": 3, "clue": "A dish and a rock band from Kerala", "row": 1, "col": 4 },
+      { "num": 4, "clue": "Drawn at dawn", "row": 2, "col": 0 },
+      { "num": 5, "clue": "Geometric tie dye sarees from Telangana", "row": 3, "col": 4 }
+    ],
+    "down": [
+      { "num": 1, "clue": "Language also spoken in Malaysia", "row": 0, "col": 4 },
+      { "num": 2, "clue": "A young boy from Pondicherry, movie character", "row": 0, "col": 6 },
+      { "num": 6, "clue": "Pearl of the orient guy", "row": 1, "col": 1 }
+    ]
+  }
+}
