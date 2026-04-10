@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 const inter = Inter({ subsets: ["latin"], weight: ["300", "400", "500", "600"] });
 const goudy = Goudy_Bookletter_1911({ subsets: ["latin"], weight: "400" });
-const SZ = 48;
 
 export default function Home() {
   const [puzzle, setPuzzle] = useState(null);
@@ -253,7 +252,10 @@ export default function Home() {
       <div className="puzzle-card">
         <div className="dir-label">— {dir} —</div>
         <div className="grid-outer">
-          <div className="grid-canvas" style={{ width: C * SZ, height: R * SZ }}>
+          <div
+            className="grid-canvas"
+            style={{ ["--cols"]: C, ["--rows"]: R }}
+          >
             {puzzle.grid.map((row, r) =>
               row.map((cell, c) => {
                 if (cell === "#") return null;
@@ -264,7 +266,7 @@ export default function Home() {
                   <div
                     key={`${r}-${c}`}
                     className={`cell ${inWord ? "word-hl" : ""} ${isActive ? "active" : ""} ${checkState || ""}`}
-                    style={{ left: c * SZ, top: r * SZ, width: SZ, height: SZ }}
+                    style={{ ["--cell-col"]: c, ["--cell-row"]: r }}
                     onClick={() => clickCell(r, c)}
                   >
                     {puzzle.numbers[r][c] > 0 && <span className="cnum">{puzzle.numbers[r][c]}</span>}
