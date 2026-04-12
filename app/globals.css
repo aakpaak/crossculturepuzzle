@@ -13,7 +13,7 @@ body{font-family:'Inter',sans-serif;background:#fff;color:#242528;}
 .hero-eyebrow{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#4688EC;margin-bottom:.4rem;font-weight:500;}
 .hero-title{font-family:'Goudy Bookletter 1911',serif;font-size:clamp(2rem,7vw,3.2rem);color:#242528;line-height:1;margin-bottom:.6rem;}
 .pill{display:inline-block;background:#FBC828;color:#fff;font-size:10px;font-weight:600;letter-spacing:2px;text-transform:uppercase;padding:4px 12px;border-radius:20px;margin-bottom:1rem;}
-.hero-blurb{font-size:.84rem;color:#666;line-height:1.65;font-weight:300;max-width:360px;}
+.hero-blurb{font-size:.84rem;color:#666;line-height:1.65;font-weight:400;max-width:360px;}
 .hero-blurb-row{display:flex;align-items:flex-start;gap:1rem;}
 .hero-illus{flex-shrink:0;display:flex;align-items:flex-start;justify-content:flex-start;}
 .hero-illus-img{display:block;width:auto;height:auto;object-fit:contain;max-width:180px;}
@@ -22,6 +22,31 @@ body{font-family:'Inter',sans-serif;background:#fff;color:#242528;}
 
 .puzzle-card{background:#fff;border-radius:20px;box-shadow:0 2px 8px rgba(0,0,0,.05),0 12px 40px rgba(0,0,0,.07);margin:1.5rem;padding:2rem 1.5rem 1.5rem;}
 .dir-label{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#4688EC;text-align:center;margin-bottom:1.2rem;font-weight:500;}
+
+.grid-keyboard-input{
+  position:fixed;
+  left:-999px;
+  top:0;
+  width:1px;
+  height:1px;
+  margin:0;
+  padding:0;
+  border:0;
+  opacity:0;
+}
+
+.word-explanation-panel{
+  font-size:.8rem;
+  line-height:1.55;
+  color:#444;
+  font-weight:400;
+  background:#F7FAFE;
+  border:1px solid #E0EBFA;
+  border-radius:12px;
+  padding:0.85rem 1rem;
+  margin-bottom:1rem;
+}
+.word-explanation-panel:empty{display:none;}
 
 .grid-outer{display:flex;justify-content:center;margin-bottom:2rem;width:100%;}
 .grid-canvas{

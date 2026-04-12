@@ -2,10 +2,33 @@
 
 import Image from "next/image";
 import { Goudy_Bookletter_1911, Inter } from "next/font/google";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const inter = Inter({ subsets: ["latin"], weight: ["300", "400", "500", "600"] });
 const goudy = Goudy_Bookletter_1911({ subsets: ["latin"], weight: "400" });
+
+function getWordCells(puzzle, row, col, direction) {
+  if (!puzzle || row < 0 || col < 0) return null;
+  const R = puzzle.grid.length;
+  const C = puzzle.grid[0].length;
+  const pts = [];
+  if (direction === "across") {
+    let c = col;
+    while (c > 0 && puzzle.grid[row][c - 1] !== "#") c--;
+    while (c < C && puzzle.grid[row][c] !== "#") {
+      pts.push([row, c]);
+      c++;
+    }
+  } else {
+    let r = row;
+    while (r > 0 && puzzle.grid[r - 1][col] !== "#") r--;
+    while (r < R && puzzle.grid[r][col] !== "#") {
+      pts.push([r, col]);
+      r++;
+    }
+  }
+  return pts.length >= 2 ? pts : null;
+}
 
 export default function Home() {
   const [puzzle, setPuzzle] = useState(null);
@@ -15,9 +38,28 @@ export default function Home() {
   const [msg, setMsg] = useState("");
   const [shareMsg, setShareMsg] = useState("");
   const [showWin, setShowWin] = useState(false);
-  const [checks, setChecks] = useState({}); // key: "r-c" -> correct|wrong
+  const [checks, setChecks] = useState({});
   const [blurbHeight, setBlurbHeight] = useState(0);
+  const [wordExplanation, setWordExplanation] = useState("");
+
   const blurbRef = useRef(null);
+  const hiddenInputRef = useRef(null);
+  const puzzleRef = useRef(null);
+  const activeRef = useRef(active);
+  const dirRef = useRef(dir);
+  const userGridRef = useRef(userGrid);
+  const shownWordKeysRef = useRef(new Set());
+
+  puzzleRef.current = puzzle;
+  activeRef.current = active;
+  dirRef.current = dir;
+  userGridRef.current = userGrid;
+
+  const focusKeyboard = useCallback(() => {
+    window.setTimeout(() => {
+      hiddenInputRef.current?.focus({ preventScroll: true });
+    }, 50);
+  }, []);
 
   useEffect(() => {
     fetch("/puzzle.json")
@@ -31,26 +73,7 @@ export default function Home() {
   const R = puzzle?.grid?.length ?? 0;
   const C = puzzle?.grid?.[0]?.length ?? 0;
 
-  const getWord = (row, col, direction) => {
-    if (!puzzle || row < 0 || col < 0) return null;
-    const pts = [];
-    if (direction === "across") {
-      let c = col;
-      while (c > 0 && puzzle.grid[row][c - 1] !== "#") c--;
-      while (c < C && puzzle.grid[row][c] !== "#") {
-        pts.push([row, c]);
-        c++;
-      }
-    } else {
-      let r = row;
-      while (r > 0 && puzzle.grid[r - 1][col] !== "#") r--;
-      while (r < R && puzzle.grid[r][col] !== "#") {
-        pts.push([r, col]);
-        r++;
-      }
-    }
-    return pts.length >= 2 ? pts : null;
-  };
+  const getWord = (row, col, direction) => getWordCells(puzzle, row, col, direction);
 
   const activeWord = useMemo(() => getWord(active.row, active.col, dir), [active, dir, puzzle, R, C]);
 
@@ -61,53 +84,92 @@ export default function Home() {
   }, [activeWord, puzzle]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (!puzzle || active.row < 0 || active.col < 0) return;
-      const key = e.key.toUpperCase();
+    if (!puzzle || !userGrid.length) return;
+    const exps = puzzle.explanations;
+    if (!exps || typeof exps !== "object") return;
+
+    const scan = (items, direction) => {
+      for (const item of items) {
+        const pts = getWordCells(puzzle, item.row, item.col, direction);
+        if (!pts?.length) continue;
+        const sol = pts.map(([r, c]) => puzzle.grid[r][c]).join("");
+        const text = exps[sol];
+        if (!text) continue;
+        const complete = pts.every(
+          ([r, c]) => userGrid[r][c] && userGrid[r][c] === puzzle.grid[r][c]
+        );
+        if (!complete) continue;
+        if (shownWordKeysRef.current.has(sol)) continue;
+        shownWordKeysRef.current.add(sol);
+        setWordExplanation(text);
+        return true;
+      }
+      return false;
+    };
+
+    scan(puzzle.clues.across, "across") || scan(puzzle.clues.down, "down");
+  }, [userGrid, puzzle]);
+
+  const handleGridKeyDown = useCallback(
+    (e) => {
+      const p = puzzleRef.current;
+      if (!p) return;
+      const { row: aR, col: aC } = activeRef.current;
+      if (aR < 0 || aC < 0) return;
+
+      const rows = p.grid.length;
+      const cols = p.grid[0].length;
+      const d = dirRef.current;
 
       const advance = () => {
         setActive((prev) => {
-          if (dir === "across" && prev.col + 1 < C && puzzle.grid[prev.row][prev.col + 1] !== "#") {
+          if (d === "across" && prev.col + 1 < cols && p.grid[prev.row][prev.col + 1] !== "#") {
             return { row: prev.row, col: prev.col + 1 };
           }
-          if (dir === "down" && prev.row + 1 < R && puzzle.grid[prev.row + 1][prev.col] !== "#") {
+          if (d === "down" && prev.row + 1 < rows && p.grid[prev.row + 1][prev.col] !== "#") {
             return { row: prev.row + 1, col: prev.col };
           }
           return prev;
         });
       };
 
-      const retreat = () => {
-        setActive((prev) => {
-          if (dir === "across" && prev.col - 1 >= 0 && puzzle.grid[prev.row][prev.col - 1] !== "#") {
-            return { row: prev.row, col: prev.col - 1 };
-          }
-          if (dir === "down" && prev.row - 1 >= 0 && puzzle.grid[prev.row - 1][prev.col] !== "#") {
-            return { row: prev.row - 1, col: prev.col };
-          }
-          return prev;
-        });
-      };
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
 
       if (key.length === 1 && key >= "A" && key <= "Z") {
         setUserGrid((prev) => {
-          const next = prev.map((r) => [...r]);
-          next[active.row][active.col] = key;
+          const next = prev.map((row) => [...row]);
+          next[aR][aC] = key;
           return next;
         });
-        setChecks((prev) => ({ ...prev, [`${active.row}-${active.col}`]: undefined }));
+        setChecks((prev) => ({ ...prev, [`${aR}-${aC}`]: undefined }));
         advance();
         e.preventDefault();
       } else if (e.key === "Backspace") {
-        setUserGrid((prev) => {
-          const next = prev.map((r) => [...r]);
-          if (next[active.row][active.col]) {
-            next[active.row][active.col] = "";
+        const ug = userGridRef.current;
+        if (ug[aR]?.[aC]) {
+          setUserGrid((prev) => {
+            const next = prev.map((row) => [...row]);
+            next[aR][aC] = "";
+            return next;
+          });
+        } else {
+          let pr = aR;
+          let pc = aC;
+          if (d === "across" && aC - 1 >= 0 && p.grid[aR][aC - 1] !== "#") {
+            pc = aC - 1;
+          } else if (d === "down" && aR - 1 >= 0 && p.grid[aR - 1][aC] !== "#") {
+            pr = aR - 1;
           } else {
-            retreat();
+            e.preventDefault();
+            return;
           }
-          return next;
-        });
+          setActive({ row: pr, col: pc });
+          setUserGrid((prev) => {
+            const next = prev.map((row) => [...row]);
+            next[pr][pc] = "";
+            return next;
+          });
+        }
         e.preventDefault();
       } else if (e.key === "Tab") {
         setDir((prev) => (prev === "across" ? "down" : "across"));
@@ -115,33 +177,39 @@ export default function Home() {
       } else if (e.key === "ArrowRight") {
         setDir("across");
         setActive((prev) =>
-          prev.col + 1 < C && puzzle.grid[prev.row][prev.col + 1] !== "#" ? { row: prev.row, col: prev.col + 1 } : prev
+          prev.col + 1 < cols && p.grid[prev.row][prev.col + 1] !== "#"
+            ? { row: prev.row, col: prev.col + 1 }
+            : prev
         );
         e.preventDefault();
       } else if (e.key === "ArrowLeft") {
         setDir("across");
         setActive((prev) =>
-          prev.col - 1 >= 0 && puzzle.grid[prev.row][prev.col - 1] !== "#" ? { row: prev.row, col: prev.col - 1 } : prev
+          prev.col - 1 >= 0 && p.grid[prev.row][prev.col - 1] !== "#"
+            ? { row: prev.row, col: prev.col - 1 }
+            : prev
         );
         e.preventDefault();
       } else if (e.key === "ArrowDown") {
         setDir("down");
         setActive((prev) =>
-          prev.row + 1 < R && puzzle.grid[prev.row + 1][prev.col] !== "#" ? { row: prev.row + 1, col: prev.col } : prev
+          prev.row + 1 < rows && p.grid[prev.row + 1][prev.col] !== "#"
+            ? { row: prev.row + 1, col: prev.col }
+            : prev
         );
         e.preventDefault();
       } else if (e.key === "ArrowUp") {
         setDir("down");
         setActive((prev) =>
-          prev.row - 1 >= 0 && puzzle.grid[prev.row - 1][prev.col] !== "#" ? { row: prev.row - 1, col: prev.col } : prev
+          prev.row - 1 >= 0 && p.grid[prev.row - 1][prev.col] !== "#"
+            ? { row: prev.row - 1, col: prev.col }
+            : prev
         );
         e.preventDefault();
       }
-    };
-
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, dir, puzzle, R, C]);
+    },
+    []
+  );
 
   useEffect(() => {
     const updateBlurbHeight = () => {
@@ -160,6 +228,7 @@ export default function Home() {
       setDir((prev) => (prev === "across" ? "down" : "across"));
     }
     setActive({ row: r, col: c });
+    focusKeyboard();
   };
 
   const clearGrid = () => {
@@ -167,6 +236,8 @@ export default function Home() {
     setChecks({});
     setMsg("");
     setShowWin(false);
+    setWordExplanation("");
+    shownWordKeysRef.current = new Set();
   };
 
   const revealWord = () => {
@@ -217,6 +288,22 @@ export default function Home() {
 
   return (
     <div className={`${inter.className} page`}>
+      <input
+        ref={hiddenInputRef}
+        className="grid-keyboard-input"
+        type="text"
+        inputMode="text"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="characters"
+        aria-hidden="true"
+        tabIndex={-1}
+        onInput={(e) => {
+          e.currentTarget.value = "";
+        }}
+        onKeyDown={handleGridKeyDown}
+      />
+
       <nav className="nav">
         <div className="logo-wrap">
           <Image className="logo-img" src="/logo.png" alt="Cross-Cultural logo" width={280} height={72} />
@@ -251,11 +338,9 @@ export default function Home() {
 
       <div className="puzzle-card">
         <div className="dir-label">— {dir} —</div>
+        {wordExplanation ? <div className="word-explanation-panel">{wordExplanation}</div> : null}
         <div className="grid-outer">
-          <div
-            className="grid-canvas"
-            style={{ ["--cols"]: C, ["--rows"]: R }}
-          >
+          <div className="grid-canvas" style={{ ["--cols"]: C, ["--rows"]: R }}>
             {puzzle.grid.map((row, r) =>
               row.map((cell, c) => {
                 if (cell === "#") return null;
@@ -290,6 +375,7 @@ export default function Home() {
                   onClick={() => {
                     setDir("across");
                     setActive({ row: item.row, col: item.col });
+                    focusKeyboard();
                   }}
                 >
                   <span className="cn">{item.num}</span>
@@ -308,6 +394,7 @@ export default function Home() {
                   onClick={() => {
                     setDir("down");
                     setActive({ row: item.row, col: item.col });
+                    focusKeyboard();
                   }}
                 >
                   <span className="cn">{item.num}</span>
