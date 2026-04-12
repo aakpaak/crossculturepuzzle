@@ -46,7 +46,26 @@ body{font-family:'Inter',sans-serif;background:#fff;color:#242528;}
   padding:0.85rem 1rem;
   margin-bottom:1rem;
 }
-.word-explanation-panel:empty{display:none;}
+.word-explanation-heading{
+  font-weight:600;
+  color:#242528;
+  font-size:.88rem;
+  margin-bottom:0.45rem;
+}
+.word-explanation-body{
+  font-weight:400;
+  color:#444;
+  line-height:1.55;
+}
+
+.mobile-backspace-wrap{
+  display:none;
+  justify-content:center;
+  margin-bottom:1rem;
+}
+@media (max-width:640px){
+  .mobile-backspace-wrap{display:flex;}
+}
 
 .grid-outer{display:flex;justify-content:center;margin-bottom:2rem;width:100%;}
 .grid-canvas{

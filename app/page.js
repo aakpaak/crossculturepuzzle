@@ -30,6 +30,35 @@ function getWordCells(puzzle, row, col, direction) {
   return pts.length >= 2 ? pts : null;
 }
 
+/**
+ * After any grid update, scan all clue entries for fully correct words with explanations.
+ */
+function checkAllWords(puzzle, userGrid, explanations, shownSet, setExplanationPanel) {
+  if (!puzzle?.clues || !explanations || typeof explanations !== "object") return;
+
+  let newest = null;
+  const scan = (items, direction) => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      const pts = getWordCells(puzzle, item.row, item.col, direction);
+      if (!pts?.length) continue;
+      const wordString = pts.map(([r, c]) => puzzle.grid[r][c]).join("");
+      const allMatch = pts.every(([r, c]) => userGrid[r]?.[c] === puzzle.grid[r][c]);
+      if (!allMatch) continue;
+      if (!Object.prototype.hasOwnProperty.call(explanations, wordString)) continue;
+      const body = explanations[wordString];
+      if (body == null || body === "") continue;
+      if (shownSet.has(wordString)) continue;
+      shownSet.add(wordString);
+      newest = { word: wordString, body };
+    }
+  };
+
+  scan(puzzle.clues.across, "across");
+  scan(puzzle.clues.down, "down");
+  if (newest) setExplanationPanel(newest);
+}
+
 export default function Home() {
   const [puzzle, setPuzzle] = useState(null);
   const [userGrid, setUserGrid] = useState([]);
@@ -40,7 +69,7 @@ export default function Home() {
   const [showWin, setShowWin] = useState(false);
   const [checks, setChecks] = useState({});
   const [blurbHeight, setBlurbHeight] = useState(0);
-  const [wordExplanation, setWordExplanation] = useState("");
+  const [explanationPanel, setExplanationPanel] = useState(null);
 
   const blurbRef = useRef(null);
   const hiddenInputRef = useRef(null);
@@ -55,20 +84,177 @@ export default function Home() {
   dirRef.current = dir;
   userGridRef.current = userGrid;
 
-  const focusKeyboard = useCallback(() => {
+  const focusHiddenInput = useCallback(() => {
     window.setTimeout(() => {
-      hiddenInputRef.current?.focus({ preventScroll: true });
+      const input = hiddenInputRef.current;
+      if (input) input.focus();
     }, 50);
   }, []);
+
+  const writeToGrid = useCallback((letter) => {
+    const p = puzzleRef.current;
+    if (!p) return;
+    const { row: aR, col: aC } = activeRef.current;
+    if (aR < 0 || aC < 0) return;
+    const d = dirRef.current;
+    const rows = p.grid.length;
+    const cols = p.grid[0].length;
+    const ch = typeof letter === "string" ? letter.toUpperCase() : "";
+    if (ch.length !== 1 || ch < "A" || ch > "Z") return;
+
+    setUserGrid((prev) => {
+      const next = prev.map((row) => [...row]);
+      next[aR][aC] = ch;
+      return next;
+    });
+    setChecks((prev) => ({ ...prev, [`${aR}-${aC}`]: undefined }));
+
+    setActive(() => {
+      if (d === "across" && aC + 1 < cols && p.grid[aR][aC + 1] !== "#") {
+        return { row: aR, col: aC + 1 };
+      }
+      if (d === "down" && aR + 1 < rows && p.grid[aR + 1][aC] !== "#") {
+        return { row: aR + 1, col: aC };
+      }
+      return { row: aR, col: aC };
+    });
+  }, []);
+
+  const applyBackspace = useCallback(() => {
+    const p = puzzleRef.current;
+    if (!p) return;
+    const { row: aR, col: aC } = activeRef.current;
+    if (aR < 0 || aC < 0) return;
+    const d = dirRef.current;
+    const ug = userGridRef.current;
+
+    if (ug[aR]?.[aC]) {
+      setUserGrid((prev) => {
+        const next = prev.map((row) => [...row]);
+        next[aR][aC] = "";
+        return next;
+      });
+      return;
+    }
+
+    let pr = aR;
+    let pc = aC;
+    if (d === "across" && aC - 1 >= 0 && p.grid[aR][aC - 1] !== "#") {
+      pc = aC - 1;
+    } else if (d === "down" && aR - 1 >= 0 && p.grid[aR - 1][aC] !== "#") {
+      pr = aR - 1;
+    } else {
+      return;
+    }
+
+    setActive({ row: pr, col: pc });
+    setUserGrid((prev) => {
+      const next = prev.map((row) => [...row]);
+      next[pr][pc] = "";
+      return next;
+    });
+  }, []);
+
+  const handlePhysicalKeyDown = useCallback(
+    (e) => {
+      const p = puzzleRef.current;
+      if (!p) return;
+      const { row: aR, col: aC } = activeRef.current;
+      if (aR < 0 || aC < 0) return;
+
+      const rows = p.grid.length;
+      const cols = p.grid[0].length;
+
+      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+
+      if (key.length === 1 && key >= "A" && key <= "Z") {
+        writeToGrid(key);
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key === "Backspace") {
+        applyBackspace();
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key === "Tab") {
+        setDir((prev) => (prev === "across" ? "down" : "across"));
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key === "ArrowRight") {
+        setDir("across");
+        setActive((prev) =>
+          prev.col + 1 < cols && p.grid[prev.row][prev.col + 1] !== "#"
+            ? { row: prev.row, col: prev.col + 1 }
+            : prev
+        );
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        setDir("across");
+        setActive((prev) =>
+          prev.col - 1 >= 0 && p.grid[prev.row][prev.col - 1] !== "#"
+            ? { row: prev.row, col: prev.col - 1 }
+            : prev
+        );
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        setDir("down");
+        setActive((prev) =>
+          prev.row + 1 < rows && p.grid[prev.row + 1][prev.col] !== "#"
+            ? { row: prev.row + 1, col: prev.col }
+            : prev
+        );
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        setDir("down");
+        setActive((prev) =>
+          prev.row - 1 >= 0 && p.grid[prev.row - 1][prev.col] !== "#"
+            ? { row: prev.row - 1, col: prev.col }
+            : prev
+        );
+        e.preventDefault();
+      }
+    },
+    [writeToGrid, applyBackspace]
+  );
+
+  const handleSoftKeyboardInput = useCallback(
+    (e) => {
+      const raw = e.currentTarget.value;
+      const char = raw.slice(-1).toUpperCase();
+      if (char.length === 1 && char >= "A" && char <= "Z") {
+        writeToGrid(char);
+      }
+      e.currentTarget.value = "";
+    },
+    [writeToGrid]
+  );
 
   useEffect(() => {
     fetch("/puzzle.json")
       .then((res) => res.json())
       .then((data) => {
+        console.log("puzzle.explanations (full object):", data.explanations);
         setPuzzle(data);
         setUserGrid(data.grid.map((row) => row.map(() => "")));
       });
   }, []);
+
+  useEffect(() => {
+    if (!puzzle || !userGrid.length) return;
+    const exps = puzzle.explanations;
+    checkAllWords(puzzle, userGrid, exps || {}, shownWordKeysRef.current, setExplanationPanel);
+  }, [userGrid, puzzle]);
 
   const R = puzzle?.grid?.length ?? 0;
   const C = puzzle?.grid?.[0]?.length ?? 0;
@@ -82,134 +268,6 @@ export default function Home() {
     const [r, c] = activeWord[0];
     return puzzle.numbers[r][c];
   }, [activeWord, puzzle]);
-
-  useEffect(() => {
-    if (!puzzle || !userGrid.length) return;
-    const exps = puzzle.explanations;
-    if (!exps || typeof exps !== "object") return;
-
-    const scan = (items, direction) => {
-      for (const item of items) {
-        const pts = getWordCells(puzzle, item.row, item.col, direction);
-        if (!pts?.length) continue;
-        const sol = pts.map(([r, c]) => puzzle.grid[r][c]).join("");
-        const text = exps[sol];
-        if (!text) continue;
-        const complete = pts.every(
-          ([r, c]) => userGrid[r][c] && userGrid[r][c] === puzzle.grid[r][c]
-        );
-        if (!complete) continue;
-        if (shownWordKeysRef.current.has(sol)) continue;
-        shownWordKeysRef.current.add(sol);
-        setWordExplanation(text);
-        return true;
-      }
-      return false;
-    };
-
-    scan(puzzle.clues.across, "across") || scan(puzzle.clues.down, "down");
-  }, [userGrid, puzzle]);
-
-  const handleGridKeyDown = useCallback(
-    (e) => {
-      const p = puzzleRef.current;
-      if (!p) return;
-      const { row: aR, col: aC } = activeRef.current;
-      if (aR < 0 || aC < 0) return;
-
-      const rows = p.grid.length;
-      const cols = p.grid[0].length;
-      const d = dirRef.current;
-
-      const advance = () => {
-        setActive((prev) => {
-          if (d === "across" && prev.col + 1 < cols && p.grid[prev.row][prev.col + 1] !== "#") {
-            return { row: prev.row, col: prev.col + 1 };
-          }
-          if (d === "down" && prev.row + 1 < rows && p.grid[prev.row + 1][prev.col] !== "#") {
-            return { row: prev.row + 1, col: prev.col };
-          }
-          return prev;
-        });
-      };
-
-      const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-
-      if (key.length === 1 && key >= "A" && key <= "Z") {
-        setUserGrid((prev) => {
-          const next = prev.map((row) => [...row]);
-          next[aR][aC] = key;
-          return next;
-        });
-        setChecks((prev) => ({ ...prev, [`${aR}-${aC}`]: undefined }));
-        advance();
-        e.preventDefault();
-      } else if (e.key === "Backspace") {
-        const ug = userGridRef.current;
-        if (ug[aR]?.[aC]) {
-          setUserGrid((prev) => {
-            const next = prev.map((row) => [...row]);
-            next[aR][aC] = "";
-            return next;
-          });
-        } else {
-          let pr = aR;
-          let pc = aC;
-          if (d === "across" && aC - 1 >= 0 && p.grid[aR][aC - 1] !== "#") {
-            pc = aC - 1;
-          } else if (d === "down" && aR - 1 >= 0 && p.grid[aR - 1][aC] !== "#") {
-            pr = aR - 1;
-          } else {
-            e.preventDefault();
-            return;
-          }
-          setActive({ row: pr, col: pc });
-          setUserGrid((prev) => {
-            const next = prev.map((row) => [...row]);
-            next[pr][pc] = "";
-            return next;
-          });
-        }
-        e.preventDefault();
-      } else if (e.key === "Tab") {
-        setDir((prev) => (prev === "across" ? "down" : "across"));
-        e.preventDefault();
-      } else if (e.key === "ArrowRight") {
-        setDir("across");
-        setActive((prev) =>
-          prev.col + 1 < cols && p.grid[prev.row][prev.col + 1] !== "#"
-            ? { row: prev.row, col: prev.col + 1 }
-            : prev
-        );
-        e.preventDefault();
-      } else if (e.key === "ArrowLeft") {
-        setDir("across");
-        setActive((prev) =>
-          prev.col - 1 >= 0 && p.grid[prev.row][prev.col - 1] !== "#"
-            ? { row: prev.row, col: prev.col - 1 }
-            : prev
-        );
-        e.preventDefault();
-      } else if (e.key === "ArrowDown") {
-        setDir("down");
-        setActive((prev) =>
-          prev.row + 1 < rows && p.grid[prev.row + 1][prev.col] !== "#"
-            ? { row: prev.row + 1, col: prev.col }
-            : prev
-        );
-        e.preventDefault();
-      } else if (e.key === "ArrowUp") {
-        setDir("down");
-        setActive((prev) =>
-          prev.row - 1 >= 0 && p.grid[prev.row - 1][prev.col] !== "#"
-            ? { row: prev.row - 1, col: prev.col }
-            : prev
-        );
-        e.preventDefault();
-      }
-    },
-    []
-  );
 
   useEffect(() => {
     const updateBlurbHeight = () => {
@@ -228,7 +286,7 @@ export default function Home() {
       setDir((prev) => (prev === "across" ? "down" : "across"));
     }
     setActive({ row: r, col: c });
-    focusKeyboard();
+    focusHiddenInput();
   };
 
   const clearGrid = () => {
@@ -236,7 +294,7 @@ export default function Home() {
     setChecks({});
     setMsg("");
     setShowWin(false);
-    setWordExplanation("");
+    setExplanationPanel(null);
     shownWordKeysRef.current = new Set();
   };
 
@@ -296,12 +354,9 @@ export default function Home() {
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="characters"
-        aria-hidden="true"
         tabIndex={-1}
-        onInput={(e) => {
-          e.currentTarget.value = "";
-        }}
-        onKeyDown={handleGridKeyDown}
+        onKeyDown={handlePhysicalKeyDown}
+        onInput={handleSoftKeyboardInput}
       />
 
       <nav className="nav">
@@ -338,7 +393,12 @@ export default function Home() {
 
       <div className="puzzle-card">
         <div className="dir-label">— {dir} —</div>
-        {wordExplanation ? <div className="word-explanation-panel">{wordExplanation}</div> : null}
+        {explanationPanel ? (
+          <div className="word-explanation-panel">
+            <div className="word-explanation-heading">{explanationPanel.word}</div>
+            <div className="word-explanation-body">{explanationPanel.body}</div>
+          </div>
+        ) : null}
         <div className="grid-outer">
           <div className="grid-canvas" style={{ ["--cols"]: C, ["--rows"]: R }}>
             {puzzle.grid.map((row, r) =>
@@ -363,6 +423,19 @@ export default function Home() {
           </div>
         </div>
 
+        <div className="mobile-backspace-wrap">
+          <button
+            type="button"
+            className="btn mobile-backspace-btn"
+            onClick={() => {
+              applyBackspace();
+              focusHiddenInput();
+            }}
+          >
+            backspace
+          </button>
+        </div>
+
         <div className="card-divider"></div>
         <div className="clues-grid">
           <div>
@@ -375,7 +448,7 @@ export default function Home() {
                   onClick={() => {
                     setDir("across");
                     setActive({ row: item.row, col: item.col });
-                    focusKeyboard();
+                    focusHiddenInput();
                   }}
                 >
                   <span className="cn">{item.num}</span>
@@ -394,7 +467,7 @@ export default function Home() {
                   onClick={() => {
                     setDir("down");
                     setActive({ row: item.row, col: item.col });
-                    focusKeyboard();
+                    focusHiddenInput();
                   }}
                 >
                   <span className="cn">{item.num}</span>
